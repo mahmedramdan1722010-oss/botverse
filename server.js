@@ -9,6 +9,7 @@ const { execFile } = require('child_process');
 const store = require('./lib/store');
 const templates = require('./templates');
 const builder = require('./builder');
+const setup = require('./setup');
 const { bind, call } = require('./lib/tg');
 const { decrypt } = require('./lib/crypto');
 const { send } = require('./lib/view');
@@ -128,6 +129,14 @@ async function handleSubUpdate(bot, update) {
   const cmdRe = /^\/(start|menu)(@\w+)?$/i;
   if (update.message) {
     const text = (update.message.text || '').trim();
+    const claimMatch = text.match(/^\/claim(?:@\w+)?\s+([A-Za-z0-9]{4,16})$/);
+    if (claimMatch) {
+      const r = await setup.claim(bot, update.message.chat.id, claimMatch[1]);
+      const msg = r.ok
+        ? '✅ اتأكد إن البوت ده بتاعك. أهلاً بيك.'
+        : (r.reason === 'no-code' ? 'البوت ده مش محتاج كود ربط.' : 'الكود مش صح.');
+      return send(api, update.message.chat.id, { text: msg, keyboard: [] });
+    }
     if (cmdRe.test(text)) {
       return send(api, update.message.chat.id, tpl.start(bot));
     }
@@ -159,10 +168,36 @@ const server = http.createServer(async (req, res) => {
       cap: CAP,
       templates: templates.list.map((t) => t.id),
       demo_mode: (process.env.DEMO_MODE || '1') === '1',
+      setup_enabled: setup.enabled(),
       counts,
       lastError,
       tools: toolInfo
     });
+  }
+
+  if (method === 'GET' && url === '/setup') {
+    if (!setup.enabled()) return html(res, 200, setup.lockedPage());
+    return html(res, 200, setup.loginPage(setup.newNonce()));
+  }
+
+  if (method === 'GET' && url === '/setup/state') {
+    if (!setup.enabled()) return json(res, 404, { ok: false });
+    const q = new URLSearchParams((req.url.split('?')[1] || ''));
+    return json(res, 200, setup.stateOf(q.get('n')));
+  }
+
+  if (method === 'POST' && url === '/setup/register') {
+    if (!setup.enabled()) return json(res, 404, { ok: false, error: 'مقفول' });
+    const body = await readBody(req, 20000);
+    let payload;
+    try { payload = JSON.parse(body || '{}'); } catch { return json(res, 400, { ok: false, error: 'طلب غير صالح' }); }
+    try {
+      const out = await setup.register(payload);
+      return json(res, 200, out);
+    } catch (e) {
+      noteError('setup', e);
+      return json(res, 200, { ok: false, error: 'حصل خطأ غير متوقع.' });
+    }
   }
 
   if (method === 'POST' && url.startsWith('/builder/')) {
@@ -248,6 +283,7 @@ async function boot() {
   try {
     const me = await call(BUILDER_TOKEN, 'getMe', {});
     builderInfo.username = me.username || '';
+    setup.setBuilderUsername(builderInfo.username);
     console.log('[boot] builder @' + builderInfo.username);
   } catch (e) {
     console.error('[boot] getMe failed:', e.message);

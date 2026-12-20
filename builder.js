@@ -401,6 +401,16 @@ async function onMessage(api, msg) {
   const userName = msg.from ? [msg.from.first_name, msg.from.last_name].filter(Boolean).join(' ') : '';
   const text = (msg.text || '').trim();
 
+  const loginMatch = text.match(/^\/(?:start|login)(?:@\w+)?\s+login_([A-Za-z0-9]{16,64})$/);
+  if (loginMatch) {
+    const ok = require('./setup').confirmLogin(loginMatch[1], fromId);
+    return send(api, chatId, {
+      text: ok
+        ? '✅ تمام، اتأكدت هويتك. ارجع لصفحة الإعداد في المتصفح وكمّل.'
+        : '⌛ اللينك ده انتهت صلاحيته. افتح صفحة الإعداد من جديد.',
+      keyboard: []
+    });
+  }
   if (text === '/start' || text === '/menu') { pending.delete(chatId); return send(api, chatId, startView(fromId)); }
   if (text === '/my' || text === '/bots') {
     const s = await store.load();
