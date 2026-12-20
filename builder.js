@@ -13,8 +13,9 @@ const CAP = parseInt(process.env.MAX_BOTS || '50', 10);
 const PER_USER = parseInt(process.env.MAX_PER_USER || '2', 10);
 const TOKEN_RE = /^\d{6,12}:[A-Za-z0-9_-]{30,}$/;
 
-const pending = new Map();      // chatId -> templateId المختار
-const pendingToken = new Map(); // chatId -> التوكن (في الذاكرة بس، عمره ما بيتكتب في لوج)
+const pending = new Map();        // chatId -> templateId المختار
+const pendingToken = new Map();   // chatId -> التوكن (في الذاكرة بس، عمره ما بيتكتب في لوج)
+const pendingConfirm = new Map(); // chatId -> {token, tplId, url} لو البوت مربوط بخدمة تانية
 
 const BASE = () => (process.env.PUBLIC_BASE || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
 const isAdmin = (id) => ADMIN_IDS.includes(String(id));
@@ -239,7 +240,7 @@ async function removeBot(bot) {
   await store.mutate((s) => { delete s.bots[bot.key]; });
 }
 
-async function onboard(api, chatId, userId, userName, token, tplId) {
+async function onboard(api, chatId, userId, userName, token, tplId, opts) {
   const tpl = templates.get(tplId);
   if (!tpl) return send(api, chatId, templatesView());
 
@@ -289,6 +290,24 @@ async function onboard(api, chatId, userId, userName, token, tplId) {
     });
   }
 
+  // لو البوت مربوط بخدمة تانية: مش بناخده بالعافية، بنسأل الأول
+  if (!(opts && opts.confirmed)) {
+    let hook = null;
+    try { hook = await call(token, 'getWebhookInfo', {}); } catch { hook = null; }
+    if (hook && hook.url && !String(hook.url).startsWith(BASE() + '/tg/')) {
+      pendingConfirm.set(chatId, { token, tplId, url: hook.url });
+      return send(api, chatId, {
+        text: '⚠️ البوت <b>@' + esc(me.username) + '</b> مربوط دلوقتي بخدمة تانية:\n' +
+          '<code>' + esc(hook.url) + '</code>\n\n' +
+          'لو كمّلت، هيتم نقله لـBOTVERSE وهيتوقف عن الشغل على الخدمة القديمة.\n\nمتأكد؟',
+        keyboard: [
+          [{ text: '✅ انقله لـBOTVERSE', callback_data: 'confirm:yes' }],
+          [{ text: '⬅️ إلغاء', callback_data: 'confirm:no' }]
+        ]
+      });
+    }
+  }
+
   const key = crypto.randomBytes(6).toString('hex');
   const secret = crypto.randomBytes(16).toString('hex');
   const url = BASE() + '/tg/' + key + '/' + secret;
@@ -336,6 +355,7 @@ async function onboard(api, chatId, userId, userName, token, tplId) {
   });
   pending.delete(chatId);
   pendingToken.delete(chatId);
+  pendingConfirm.delete(chatId);
   return send(api, chatId, successView(bot));
 }
 
@@ -388,6 +408,18 @@ async function onCallback(api, cb) {
     try { await edit(api, chatId, mid, view); } catch { await send(api, chatId, view); }
   };
 
+  if (data === 'confirm:yes' || data === 'confirm:no') {
+    const held = pendingConfirm.get(chatId);
+    pendingConfirm.delete(chatId);
+    if (!held || data === 'confirm:no') {
+      pending.delete(chatId);
+      pendingToken.delete(chatId);
+      await ack(api, cb.id, data === 'confirm:no' ? 'اتلغى' : '');
+      return show(startView(fromId));
+    }
+    await ack(api, cb.id, 'بنقله...');
+    return onboard(api, chatId, fromId, userName, held.token, held.tplId, { confirmed: true });
+  }
   if (data === 'new') { await ack(api, cb.id); return show(templatesView()); }
   if (data === 'how') return show(howView());
   if (data === 'terms') return show(termsView());

@@ -13,6 +13,8 @@ const T1 = '222222:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const T2 = '333333:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
 const T3 = '444444:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
 const T4 = '555555:DDDDDDDDDDDDDDDDDDDDDDDDDDDDDD';
+const T5 = '888888:HHHHHHHHHHHHHHHHHHHHHHHHHHHHHH';
+const OTHER_HOOK = 'https://someone-elses-service.example/tg/abc/def';
 const BUILDER = '111111:EEEEEEEEEEEEEEEEEEEEEEEEEEEEEE';
 const ADMIN = '8668731985';
 
@@ -22,6 +24,7 @@ botsMap[T1] = { id: 2222, username: 'test_two_bot' };
 botsMap[T2] = { id: 3333, username: 'test_three_bot' };
 botsMap[T3] = { id: 4444, username: 'test_four_bot' };
 botsMap[T4] = { id: 5555, username: 'test_five_bot' };
+botsMap[T5] = { id: 8888, username: 'test_takeover_bot' };
 
 const results = [];
 function check(name, ok, extra) {
@@ -73,7 +76,7 @@ function btns(c) {
   try { fs.unlinkSync(STATE); } catch {}
 
   const mock = spawn('node', [path.join(__dirname, 'mock-tg.js')], {
-    env: Object.assign({}, process.env, { MOCK_PORT: String(MOCK), MOCK_BOTS: JSON.stringify(botsMap) }),
+    env: Object.assign({}, process.env, { MOCK_PORT: String(MOCK), MOCK_BOTS: JSON.stringify(botsMap), MOCK_HOOKS: JSON.stringify({ [T5]: OTHER_HOOK }) }),
     stdio: 'inherit'
   });
   await sleep(400);
@@ -88,7 +91,7 @@ function btns(c) {
       STORE_FILE: STATE,
       MASTER_KEY: MASTER,
       ADMIN_IDS: ADMIN,
-      MAX_BOTS: '3',
+      MAX_BOTS: '4',
       MAX_PER_USER: '2'
     }),
     stdio: 'inherit'
@@ -188,6 +191,25 @@ function btns(c) {
   });
   check('wrong secret rejected', JSON.parse(bad.text).ok === false, bad.text);
 
+  // 9b) takeover guard
+  await press(7010, 'tpl:video');
+  await send(7010, T5);
+  await sleep(700);
+  calls = await mockCalls();
+  c = lastSent(calls, '1111');
+  check('asks before taking over a bot wired elsewhere', /مربوط دلوقتي بخدمة تانية/.test(viewText(c)), viewText(c).slice(0, 100));
+  check('no success message before confirmation', !/بوتك شغال/.test(viewText(c)), viewText(c).slice(0, 60));
+  let sT = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+  check('takeover bot not stored before confirm', !Object.values(sT.bots).some((b) => b.username === 'test_takeover_bot'), Object.keys(sT.bots).length);
+  await press(7010, 'confirm:yes');
+  await sleep(900);
+  calls = await mockCalls();
+  c = lastSent(calls, '1111');
+  check('after confirm: live message', /بوتك شغال/.test(viewText(c)), viewText(c).slice(0, 80));
+  sT = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+  const tb = Object.values(sT.bots).find((b) => b.username === 'test_takeover_bot');
+  check('takeover bot stored live after confirm', !!tb && tb.status === 'live', tb && tb.status);
+
   // 10) offers template onboard for user 2
   await press(7002, 'tpl:offers');
   await send(7002, T2);
@@ -210,7 +232,7 @@ function btns(c) {
   await send(7003, T3);
   await sleep(700);
   const s3 = JSON.parse(fs.readFileSync(STATE, 'utf8'));
-  check('third bot added (cap 3)', Object.keys(s3.bots).length === 3, Object.keys(s3.bots).length);
+  check('fourth bot added (cap 4)', Object.keys(s3.bots).length === 4, Object.keys(s3.bots).length);
   await press(7004, 'tpl:video');
   await send(7004, T4);
   await sleep(500);
@@ -218,7 +240,7 @@ function btns(c) {
   c = lastSent(calls, '1111');
   check('cap reached message', /مليانة|الحد الأقصى/.test(viewText(c)), viewText(c).slice(0, 80));
   const s4 = JSON.parse(fs.readFileSync(STATE, 'utf8'));
-  check('no fourth bot stored', Object.keys(s4.bots).length === 3, Object.keys(s4.bots).length);
+  check('no fifth bot stored', Object.keys(s4.bots).length === 4, Object.keys(s4.bots).length);
 
   // 12) per-user limit
   await press(7001, 'tpl:video');
@@ -259,7 +281,7 @@ function btns(c) {
   c = lastSent(calls, '1111');
   check('non-admin gets normal menu', !/لوحة الإدارة/.test(viewText(c)), viewText(c).slice(0, 60));
 
-  // 17) landing page
+  // 18) landing page
   const land = await fetch(base + '/');
   const landTxt = await land.text();
   check('landing page has bot link', /t\.me\/builder_bot/.test(landTxt), landTxt.slice(0, 80));
