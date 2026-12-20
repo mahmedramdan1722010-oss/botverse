@@ -21,6 +21,16 @@ const CAP = parseInt(process.env.MAX_BOTS || '50', 10);
 const builderInfo = { username: '', webhook: null };
 const seen = new Set();
 const counts = { builder: 0, sub: 0, errors: 0, lastAt: null };
+const lastError = { at: null, where: '', message: '' };
+
+function noteError(where, e) {
+  counts.errors++;
+  // مفيش توكنات في الرسائل دي، وبنشيل أي شكل يشبه التوكن احتياطي
+  const msg = String((e && (e.message || e.description)) || e || '').replace(/\d{6,12}:[A-Za-z0-9_-]{20,}/g, '<token>').slice(0, 300);
+  lastError.at = new Date().toISOString();
+  lastError.where = where;
+  lastError.message = msg;
+}
 
 function BASE() {
   return (process.env.PUBLIC_BASE || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
@@ -94,7 +104,7 @@ async function handleBuilderUpdate(update) {
   try {
     await builder.handleUpdate(api, update);
   } catch (e) {
-    counts.errors++;
+    noteError('builder', e);
     console.error('[builder-error]', e.message);
   }
 }
@@ -137,7 +147,8 @@ const server = http.createServer(async (req, res) => {
       live: bots.filter((b) => b.status === 'live').length,
       cap: CAP,
       templates: templates.list.map((t) => t.id),
-      counts
+      counts,
+      lastError
     });
   }
 
@@ -167,7 +178,7 @@ const server = http.createServer(async (req, res) => {
       const state = await store.load();
       bot = state.bots[key] || null;
     } catch (e) {
-      counts.errors++;
+      noteError('store', e);
       return json(res, 200, { ok: false });
     }
     if (!bot || !secret || bot.secret !== secret || (hdr && hdr !== bot.secret)) {
@@ -182,7 +193,7 @@ const server = http.createServer(async (req, res) => {
     counts.sub++;
     counts.lastAt = new Date().toISOString();
     handleSubUpdate(bot, update).catch((e) => {
-      counts.errors++;
+      noteError('sub:' + (bot.username || ''), e);
       console.error('[sub-error]', bot.username, e.message);
     });
     return;
