@@ -5,6 +5,7 @@
    كل بوت مستضاف بيتكلم بنفس الخدمة، والتوكن بتاعه مخزّن مشفّر. */
 
 const http = require('http');
+const { execFile } = require('child_process');
 const store = require('./lib/store');
 const templates = require('./templates');
 const builder = require('./builder');
@@ -19,6 +20,16 @@ const STARTED = new Date().toISOString();
 const CAP = parseInt(process.env.MAX_BOTS || '50', 10);
 
 const builderInfo = { username: '', webhook: null };
+const toolInfo = { ytdlp: null, ffmpeg: null };
+
+function probeTools() {
+  execFile('yt-dlp', ['--version'], { timeout: 15000 }, (e, out) => {
+    toolInfo.ytdlp = e ? 'missing' : String(out).trim().slice(0, 20);
+  });
+  execFile('ffmpeg', ['-version'], { timeout: 15000 }, (e, out) => {
+    toolInfo.ffmpeg = e ? 'missing' : (String(out).split('\n')[0] || '').slice(0, 40);
+  });
+}
 const seen = new Set();
 const counts = { builder: 0, sub: 0, errors: 0, lastAt: null };
 const lastError = { at: null, where: '', message: '' };
@@ -148,7 +159,8 @@ const server = http.createServer(async (req, res) => {
       cap: CAP,
       templates: templates.list.map((t) => t.id),
       counts,
-      lastError
+      lastError,
+      tools: toolInfo
     });
   }
 
@@ -272,5 +284,6 @@ process.on('uncaughtException', (e) => console.error('[uncaught]', e && e.messag
 
 server.listen(PORT, () => {
   console.log('botverse listening on ' + PORT);
+  probeTools();
   boot();
 });
