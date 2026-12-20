@@ -158,6 +158,7 @@ const server = http.createServer(async (req, res) => {
       live: bots.filter((b) => b.status === 'live').length,
       cap: CAP,
       templates: templates.list.map((t) => t.id),
+      demo_mode: (process.env.DEMO_MODE || '1') === '1',
       counts,
       lastError,
       tools: toolInfo
