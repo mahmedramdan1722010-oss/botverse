@@ -96,12 +96,12 @@ function landing() {
     '.foot{color:#66739a;font-size:13px;margin-top:40px;line-height:1.8}' +
     '</style></head><body><div class="wrap">' +
     '<div class="logo">BOTVERSE</div>' +
-    '<p class="sub">بوت تيليجرام شغال في ٣ خطوات.<br>اختار قالب، ابعت التوكن بتاعك من BotFather، والبوت يشتغل على طول.</p>' +
+    '<p class="sub">بوت بيصنع بوتات تيليجرام من قوالب جاهزة.<br>وضع العرض دلوقتي: تقدر تشوف القوالب — والتسجيل هيتفتح بتدفق إعداد آمن على صفحة محمية، مش بلزق توكن في الشات.</p>' +
     '<a class="cta" href="' + link + '">🚀 ابدأ من تيليجرام</a>' +
     '<div class="steps">' +
     '<div class="step"><b>١. اختار القالب</b><span>تحميل فيديو أو عروض باقات الموبايل.</span></div>' +
-    '<div class="step"><b>٢. هات التوكن</b><span>من @BotFather: /newbot وانسخ التوكن.</span></div>' +
-    '<div class="step"><b>٣. ابعته هنا</b><span>بنتحقق منه، بنسجل الويب هوك، وبوتك يشتغل.</span></div>' +
+    '<div class="step"><b>٢. اعمل بوت في BotFather</b><span>/newbot وبيطلع لك توكن — خليه عندك، متبعتهوش في أي شات.</span></div>' +
+    '<div class="step"><b>٣. سجّله من صفحة الإعداد</b><span>صفحة محمية بتتحقق منك، وبتأكد التوكن مع تيليجرام قبل أي وعد بالتشغيل.</span></div>' +
     '</div>' +
     '<div class="foot">مفيش كود ومفيش سيرفر ومفيش فلوس · الحد ' + CAP + ' بوت للخدمة<br>' +
     'باستخدامك الخدمة أنت مسؤول عن بوتك وملتزم بقواعد تيليجرام.</div>' +
