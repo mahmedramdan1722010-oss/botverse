@@ -12,6 +12,8 @@ const ADMIN_IDS = (process.env.ADMIN_IDS || '').split(',').map((s) => s.trim()).
 const CAP = parseInt(process.env.MAX_BOTS || '50', 10);
 const PER_USER = parseInt(process.env.MAX_PER_USER || '2', 10);
 const TOKEN_RE = /^\d{6,12}:[A-Za-z0-9_-]{30,}$/;
+// وضع العرض: مفيش تسجيل بوتات ومفيش استلام توكنات في الشات
+const DEMO = (process.env.DEMO_MODE || '1') === '1';
 
 const pending = new Map();        // chatId -> templateId المختار
 const pendingToken = new Map();   // chatId -> التوكن (في الذاكرة بس، عمره ما بيتكتب في لوج)
@@ -25,6 +27,28 @@ function esc(s) {
 }
 
 function startView(userId) {
+  if (DEMO) {
+    const rows = [
+      [
+        { text: '🎬 شوف تحميل الفيديو', callback_data: 'demo:video' },
+        { text: '📱 شوف العروض', callback_data: 'demo:offers' }
+      ],
+      [
+        { text: 'ℹ️ إزاي هيشتغل', callback_data: 'how' },
+        { text: '⚖️ الشروط', callback_data: 'terms' }
+      ]
+    ];
+    if (isAdmin(userId)) rows.push([{ text: '🛠 لوحة الإدارة', callback_data: 'adm:panel' }]);
+    return {
+      text:
+        'أهلاً بيك 👋\n\n' +
+        'أنا <b>BOTVERSE</b> — بوت بيعمل بوتات تيليجرام من قوالب جاهزة.\n\n' +
+        '🚧 <b>وضع العرض:</b> لسه مش بنسجّل بوتات. تقدر تشوف القوالب هنا، والتسجيل هيتفتح بتدفق إعداد آمن على صفحة محمية — <b>مش بلزق توكن في الشات</b>.\n\n' +
+        '⚠️ أي حد يطلب منك تلزق توكن BotFather في شات — متعملش كده. ولو توكن اتسرب في أي شات، اعمله /revoke في @BotFather فورًا.\n\n' +
+        '⚖️ أي بوت بيتعمل من الخدمة مسؤولية صاحبه، وملتزم بقواعد تيليجرام.',
+      keyboard: rows
+    };
+  }
   const rows = [
     [
       { text: '🚀 اعمل بوتي', callback_data: 'new' },
@@ -42,22 +66,33 @@ function startView(userId) {
       'أنا <b>BOTVERSE</b> — بعملك بوت تيليجرام شغال في ٣ خطوات:\n\n' +
       '١️⃣ تختار شكل البوت (قالب)\n' +
       '٢️⃣ تفتح @BotFather وتاخد توكن البوت بتاعك\n' +
-      '٣️⃣ تبعتلي التوكن هنا — وبوتك يشتغل على طول\n\n' +
+      '٣️⃣ تسجّله من صفحة الإعداد المحمية — وبوتك يشتغل على طول\n\n' +
       'مفيش كود، ومفيش سيرفر، ومفيش فلوس.\n\n' +
       '⚖️ باستخدامك الخدمة أنت مسؤول عن بوتك وملتزم بقواعد تيليجرام: مفيش محتوى مخالف ولا سبام. أي بوت مخالف بيتوقف.',
     keyboard: rows
   };
 }
 
+function demoView(tpl) {
+  const inner = tpl.start();
+  return {
+    text:
+      '👁 <b>معاينة: ' + tpl.emoji + ' ' + tpl.label + '</b>\n\n' +
+      'دي بالظبط شاشة البوت اللي هيتعمل من القالب ده. البوت ده لسه مش بتاعك — معاينة بس.\n\n' +
+      '— — —\n\n' + inner.text,
+    keyboard: [[{ text: '⬅️ رجوع للقوالب', callback_data: 'new' }]]
+  };
+}
+
 function templatesView() {
   const rows = templates.list.map((t) => [{
     text: t.emoji + ' ' + t.label,
-    callback_data: 'tpl:' + t.id
+    callback_data: (DEMO ? 'demo:' : 'tpl:') + t.id
   }]);
   rows.push([{ text: '⬅️ رجوع', callback_data: 'back' }]);
   return {
     text:
-      'اختار القالب 👇\n\n' +
+      (DEMO ? 'القوالب المتاحة 👇 (معاينة — مش تسجيل)\n\n' : 'اختار القالب 👇\n\n') +
       templates.list.map((t) => t.emoji + ' <b>' + t.label + '</b>\n' + t.blurb).join('\n\n'),
     keyboard: rows
   };
@@ -83,7 +118,8 @@ function howView() {
       'ℹ️ <b>إزاي BOTVERSE بيشتغل</b>\n\n' +
       '١. تختار قالب من الاتنين.\n' +
       '٢. تفتح @BotFather في تيليجرام → /newbot → تختار اسم ويوزرنيم → تاخد التوكن.\n' +
-      '٣. تبعت التوكن هنا. أنا بتأكد منه مع تيليجرام، بربط ويب هوك البوت بالخدمة، وبعدها البوت بيشتغل فوراً.\n\n' +
+      '٣. تسجّله من صفحة إعداد محمية على الموقع (مش في الشات). الخدمة بتتأكد منه مع تيليجرام، بتربط ويب هوك البوت بمسار سرّي مخصص للبوت ده، وبعدها بيشتغل.\n\n' +
+      (DEMO ? '🚧 التسجيل مقفول دلوقتي — وضع عرض بس.\n\n' : '') +
       'بعد كده أي حد يفتح بوتك يلاقيه شغال — من غير ما تفتح سيرفر ولا تدفع.\n\n' +
       '• تقدر توقف بوتك أو تحذفه في أي وقت من /my.\n' +
       '• الحد: ' + PER_USER + ' بوت لكل شخص، و' + CAP + ' بوت للخدمة كلها.\n\n' +
@@ -380,6 +416,15 @@ async function onMessage(api, msg) {
 
   if (TOKEN_RE.test(text)) {
     try { await api('deleteMessage', { chat_id: chatId, message_id: msg.message_id }); } catch { /* مش مشكلة */ }
+    if (DEMO) {
+      return send(api, chatId, {
+        text: '⚠️ مسحت الرسالة.\n\n' +
+          'إحنا <b>مش بنستلم توكنات في الشات</b> — لا هنا ولا في أي بوت. الرسالة بتفضل على سيرفرات تيليجرام، والحذف مش بيضمن اختفاءها.\n\n' +
+          'لو التوكن ده حقيقي: افتح @BotFather → /revoke واعمله توكن جديد فورًا.\n\n' +
+          'التسجيل هيتفتح بتدفق إعداد آمن على صفحة محمية، مربوط بصاحب البوت.',
+        keyboard: [[{ text: 'ℹ️ إزاي هيشتغل', callback_data: 'how' }]]
+      });
+    }
     const tplId = pending.get(chatId);
     if (tplId) {
       return onboard(api, chatId, fromId, userName, text, tplId);
@@ -429,7 +474,17 @@ async function onCallback(api, cb) {
     return show(myBotsView(store.userBots(s, fromId)));
   }
 
+  if (data.startsWith('demo:')) {
+    const tpl = templates.get(data.slice(5));
+    await ack(api, cb.id);
+    return show(tpl ? demoView(tpl) : templatesView());
+  }
   if (data.startsWith('tpl:')) {
+    if (DEMO) {
+      const tpl0 = templates.get(data.slice(4));
+      await ack(api, cb.id);
+      return show(tpl0 ? demoView(tpl0) : templatesView());
+    }
     const tpl = templates.get(data.slice(4));
     if (!tpl) return show(templatesView());
     const held = pendingToken.get(chatId);

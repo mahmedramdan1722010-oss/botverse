@@ -92,6 +92,7 @@ function btns(c) {
       MASTER_KEY: MASTER,
       ADMIN_IDS: ADMIN,
       MAX_BOTS: '4',
+      DEMO_MODE: '0',
       MAX_PER_USER: '2'
     }),
     stdio: 'inherit'
