@@ -162,7 +162,12 @@ const server = http.createServer(async (req, res) => {
       service: 'botverse',
       started: STARTED,
       uptime_sec: Math.round(process.uptime()),
-      builder: { username: builderInfo.username, webhook: builderInfo.webhook },
+      builder: {
+        username: builderInfo.username,
+        webhook_registered: !!(builderInfo.webhook && builderInfo.webhook.ok),
+        pending: builderInfo.webhook ? builderInfo.webhook.pending : null,
+        last_error: !!(builderInfo.webhook && builderInfo.webhook.last_error)
+      },
       bots: bots.length,
       live: bots.filter((b) => b.status === 'live').length,
       cap: CAP,
@@ -319,12 +324,11 @@ async function boot() {
     }, { timeout: 15000 }), 5, 'boot-setWebhook');
     const info = await call(BUILDER_TOKEN, 'getWebhookInfo', {});
     builderInfo.webhook = {
-      url: info.url,
       ok: info.url === url,
       pending: info.pending_update_count,
       last_error: info.last_error_message || null
     };
-    console.log('[boot] builder webhook:', info.url, 'ok:', info.url === url);
+    console.log('[boot] builder webhook registered:', info.url === url, 'pending:', info.pending_update_count);
   } catch (e) {
     builderInfo.webhook = { ok: false, error: e.message };
     console.error('[boot] builder webhook failed:', e.message);
