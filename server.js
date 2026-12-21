@@ -208,7 +208,7 @@ const server = http.createServer(async (req, res) => {
   if (method === 'POST' && url.startsWith('/builder/')) {
     const secret = url.slice('/builder/'.length);
     const hdr = req.headers['x-telegram-bot-api-secret-token'];
-    if (!BUILDER_SECRET || secret !== BUILDER_SECRET || (hdr && hdr !== BUILDER_SECRET)) {
+    if (!BUILDER_SECRET || secret !== BUILDER_SECRET || hdr !== BUILDER_SECRET) {
       return json(res, 403, { ok: false });
     }
     const body = await readBody(req);
@@ -234,7 +234,7 @@ const server = http.createServer(async (req, res) => {
       noteError('store', e);
       return json(res, 200, { ok: false });
     }
-    if (!bot || !secret || bot.secret !== secret || (hdr && hdr !== bot.secret)) {
+    if (!bot || !secret || bot.secret !== secret || hdr !== bot.secret) {
       return json(res, 200, { ok: false });
     }
     const body = await readBody(req);
