@@ -275,13 +275,29 @@ async function healSubBots() {
   if (live.length) console.log('[heal] live bots:', live.length, 'fixed:', fixed);
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// أول نداء شبكة بعد صحوة الحاوية بيفشل أحيانًا (fetch failed). بنعيد المحاولة بدل ما نسيب البوت من غير ويب هوك.
+async function retry(fn, tries, label) {
+  let lastErr = null;
+  for (let i = 0; i < (tries || 4); i++) {
+    try { return await fn(); }
+    catch (e) {
+      lastErr = e;
+      console.error('[' + label + '] attempt ' + (i + 1) + ' failed: ' + (e && e.message));
+      await sleep(1500 * (i + 1));
+    }
+  }
+  throw lastErr;
+}
+
 async function boot() {
   if (!BUILDER_TOKEN || !BUILDER_SECRET) {
     console.error('[boot] مفيش BUILDER_TOKEN أو BUILDER_SECRET');
     return;
   }
   try {
-    const me = await call(BUILDER_TOKEN, 'getMe', {});
+    const me = await retry(() => call(BUILDER_TOKEN, 'getMe', {}, { timeout: 15000 }), 4, 'boot-getMe');
     builderInfo.username = me.username || '';
     setup.setBuilderUsername(builderInfo.username);
     console.log('[boot] builder @' + builderInfo.username);
@@ -295,12 +311,12 @@ async function boot() {
   }
   const url = base + '/builder/' + BUILDER_SECRET;
   try {
-    await call(BUILDER_TOKEN, 'setWebhook', {
+    await retry(() => call(BUILDER_TOKEN, 'setWebhook', {
       url,
       secret_token: BUILDER_SECRET,
       allowed_updates: ['message', 'callback_query'],
       drop_pending_updates: false
-    });
+    }, { timeout: 15000 }), 5, 'boot-setWebhook');
     const info = await call(BUILDER_TOKEN, 'getWebhookInfo', {});
     builderInfo.webhook = {
       url: info.url,
